@@ -31,6 +31,7 @@ export interface MachineRow {
   remotePort: number
   profileName?: string
   startCommand?: string
+  attachOnly?: boolean
   color?: string
   tintBorder?: boolean
 }

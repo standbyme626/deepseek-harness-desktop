@@ -98,6 +98,7 @@ export function saveRowOf(value: { row?: unknown }): MachineSaveRow {
     remotePort,
     ...profileName === undefined ? {} : { profileName },
     ...startCommand === undefined ? {} : { startCommand },
+    ...fields.attachOnly === true ? { attachOnly: true } : {},
     ...color === undefined ? {} : { color },
     ...fields.tintBorder === true ? { tintBorder: true } : {},
   }

@@ -12,6 +12,7 @@ export interface RemoteMachineListItem {
   remotePort?: number
   profileName?: string
   startCommand?: string
+  attachOnly?: boolean
   color?: string
   tintBorder?: boolean
   state?: RemoteConnectionState
@@ -54,6 +55,7 @@ export interface RemoteMachineRowBody {
   remotePort?: number
   profileName?: string
   startCommand?: string
+  attachOnly?: boolean
   color?: string
   tintBorder?: boolean
 }

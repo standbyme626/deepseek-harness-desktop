@@ -59,6 +59,7 @@ function hasCustomAdvanced(row: MachineRow | undefined): boolean {
   return row.remotePort !== DEFAULT_REMOTE_PORT
     || (row.profileName !== undefined && row.profileName !== '' && row.profileName !== 'remote')
     || (row.startCommand !== undefined && row.startCommand !== '')
+    || row.attachOnly === true
 }
 
 export function MachineFormModal({ mode, initial, takenIds, saving, t, onSubmit, onClose }: MachineFormModalProps): ReactNode {
@@ -73,6 +74,7 @@ export function MachineFormModal({ mode, initial, takenIds, saving, t, onSubmit,
   const [remotePort, setRemotePort] = useState(String(initial?.remotePort ?? DEFAULT_REMOTE_PORT))
   const [profileName, setProfileName] = useState(initial?.profileName ?? '')
   const [startCommand, setStartCommand] = useState(initial?.startCommand ?? '')
+  const [attachOnly, setAttachOnly] = useState(initial?.attachOnly === true)
   const [advancedOpen, setAdvancedOpen] = useState(() => mode === 'edit' && hasCustomAdvanced(initial))
   const [touched, setTouched] = useState(false)
 
@@ -114,6 +116,7 @@ export function MachineFormModal({ mode, initial, takenIds, saving, t, onSubmit,
       remotePort: numberOf(remotePort, DEFAULT_REMOTE_PORT),
       ...trimmedProfile === '' ? {} : { profileName: trimmedProfile },
       ...trimmedCommand === '' ? {} : { startCommand: trimmedCommand },
+      ...attachOnly ? { attachOnly: true } : {},
       ...activeColor === undefined ? {} : { color: activeColor },
       ...activeColor !== undefined && tintBorder ? { tintBorder: true } : {},
     }
@@ -318,6 +321,18 @@ export function MachineFormModal({ mode, initial, takenIds, saving, t, onSubmit,
                       onChange={event => setStartCommand(event.target.value)}
                     />
                   </Field>
+                  <div className="flex items-center justify-between gap-[12px]">
+                    <div className="flex flex-col gap-[2px]">
+                      <span className="text-[12px] leading-[18px] text-primary">{t('form.attachOnly')}</span>
+                      <span className="text-[12px] leading-[18px] text-secondary">{t('form.attachOnlyHint')}</span>
+                    </div>
+                    <Switch
+                      checked={attachOnly}
+                      disabled={saving}
+                      label={t('form.attachOnly')}
+                      onChange={setAttachOnly}
+                    />
+                  </div>
                 </div>
               )
             : null}

@@ -136,6 +136,8 @@ export const core = defineService({
   },
 
   async installVersion(machineId: MachineId, tag: string, options: { force?: boolean } = {}): Promise<CoreTaskAccepted> {
+    if (machine.profile(machineId).attachOnly === true)
+      throw new Error('ATTACH_ONLY: 该机器为仅连接模式，不会安装远端内核')
     if (!/^[\w.-]+$/u.test(tag))
       throw new Error(`REMOTE_CORE_SLOT_INVALID: 非法版本目录名 ${tag}`)
     const existing = coreInstallTask(machineId, tag)

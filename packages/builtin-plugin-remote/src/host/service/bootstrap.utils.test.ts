@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { remoteSlotClaimShell } from '../utils/instance'
 import { GithubHttpError } from '../utils/version'
-import { assertRemoteDshVersion, buildCoreVersionInstallScript, buildInstallScript, planRemoteInstall, planRemoteVersionInstall, readRemoteDshVersion, remoteWebTokenCommand, startCommandFor } from './bootstrap.utils'
+import { assertRemoteDshVersion, buildCoreVersionInstallScript, buildInstallScript, ensureRemoteInstance, planRemoteInstall, planRemoteVersionInstall, readRemoteDshVersion, remoteWebTokenCommand, startCommandFor } from './bootstrap.utils'
 
 const SHELL_AVAILABLE = spawnSync('sh', ['-c', 'command -v ln >/dev/null 2>&1 && command -v kill >/dev/null 2>&1']).status === 0
 
@@ -108,12 +108,70 @@ describe('远端实例启动令牌', () => {
     expect(tokenOf(home, 41990)).toBe('')
   })
 
+  it('外部实例写在 logs 目录的日志按端口取令牌', () => {
+    const home = homeWith({})
+    mkdirSync(join(home, '.dsh', 'logs'), { recursive: true })
+    writeFileSync(join(home, '.dsh', 'logs', 'dsh-web-main.log'), 'dsh web: http://127.0.0.1:41990/?token=custom\n')
+
+    expect(tokenOf(home, 41990)).toBe('custom')
+  })
+
   it('实例的日志与 pidfile 都按端口命名', () => {
     const profile = { id: 'm1', name: '远端机器', host: '127.0.0.1', port: 22, user: 'tester', remotePort: 41990, profileName: 'remote' } as never
     const script = startCommandFor(profile)
 
     expect(script).toContain('dsh-remote-web-41990.log')
     expect(script).toContain('.dsh/.dsh-remote-41990.pid')
+  })
+})
+
+describe('仅连接已有实例', () => {
+  const config = {
+    connectTimeoutMs: 1000,
+    healthCheckTimeoutMs: 1000,
+    healthPollIntervalMs: 1,
+    healthPollAttempts: 2,
+    keepaliveIntervalMs: 1000,
+    keepaliveCountMax: 1,
+    reconnectInitialDelayMs: 1000,
+    reconnectMaxDelayMs: 1000,
+    reconnectMaxAttempts: 3,
+  }
+  const profile = { id: 'm1', name: '远端机器', host: '127.0.0.1', port: 22, user: 'tester', remotePort: 41990, profileName: 'web' } as never
+
+  it('没有现成实例时直接失败，不执行安装或拉起', async () => {
+    const commands: string[] = []
+    const session = {
+      exec: vi.fn(async (command: string) => {
+        commands.push(command)
+        return { code: 1, stdout: '', stderr: '' }
+      }),
+      stream: vi.fn(),
+      onClosed: vi.fn(),
+      close: vi.fn(async () => {}),
+    } as never
+    await expect(ensureRemoteInstance(session, profile, config, { attachOnly: true })).rejects.toThrow('REMOTE_ATTACH_UNAVAILABLE')
+    expect(commands.some(command => command.includes('tmp/bootstrap') || command.includes('--profile') || command.includes('uname -srm'))).toBe(false)
+  })
+
+  it('现成实例低于最低版本时只读连接，不触发升级或写入', async () => {
+    const commands: string[] = []
+    const html = '<script>globalThis["__DSH_BOOT__"] = {"release":{"version":"0.2.1-rc.5"},"entries":[{"url":"/plugins/foo/client.js"}]};</script>'
+    const session = {
+      exec: vi.fn(async (command: string) => {
+        commands.push(command)
+        if (command.includes('127.0.0.1:41990/plugins/foo/client.js'))
+          return { code: 0, stdout: 'console.log(1)\n200', stderr: '' }
+        if (command.includes('127.0.0.1:41990/'))
+          return { code: 0, stdout: html, stderr: '' }
+        return { code: 1, stdout: '', stderr: '' }
+      }),
+      stream: vi.fn(),
+      onClosed: vi.fn(),
+      close: vi.fn(async () => {}),
+    } as never
+    await expect(ensureRemoteInstance(session, profile, config, { attachOnly: true })).resolves.toBe('127.0.0.1:41990')
+    expect(commands.some(command => command.includes('tmp/bootstrap') || command.includes('--profile') || command.includes('uname -srm'))).toBe(false)
   })
 })
 

@@ -768,6 +768,7 @@ export function remoteWebTokenCommand(port: number): string {
     'if [ -f "$LOG" ]; then TOKEN="$(grep -oE \'token=[A-Za-z0-9._~-]+\' "$LOG" 2>/dev/null | tail -n 1 | cut -d= -f2)"; fi',
     `if [ -z "$TOKEN" ] && [ -f "$LEGACY" ]; then TOKEN="$(grep -E ":${port}[/?]" "$LEGACY" 2>/dev/null | grep -oE 'token=[A-Za-z0-9._~-]+' | tail -n 1 | cut -d= -f2)"; fi`,
     'if [ -z "$TOKEN" ] && [ -f "$LEGACY" ]; then COUNT="$(grep -c -oE \'token=[A-Za-z0-9._~-]+\' "$LEGACY" 2>/dev/null || true)"; if [ "$COUNT" = "1" ]; then TOKEN="$(grep -oE \'token=[A-Za-z0-9._~-]+\' "$LEGACY" 2>/dev/null | tail -n 1 | cut -d= -f2)"; fi; fi',
+    `if [ -z "$TOKEN" ]; then LOGDIR="$HOME/.dsh/logs"; if [ -d "$LOGDIR" ]; then for F in "$LOGDIR"/*.log; do [ -f "$F" ] || continue; T="$(grep -E ":${port}[/?]" "$F" 2>/dev/null | grep -oE 'token=[A-Za-z0-9._~-]+' | tail -n 1 | cut -d= -f2)"; [ -n "$T" ] && TOKEN="$T"; done; fi; fi`,
     'printf \'%s\' "$TOKEN"',
   ].join('\n')
 }
@@ -966,6 +967,13 @@ export async function ensureRemoteInstance(
   let upgradeFrom: string | undefined
   try {
     try {
+      if (hooks.attachOnly === true) {
+        const attached = await probeAttachedInstance(session, profile, config)
+        if (attached === undefined)
+          throw new Error(`REMOTE_ATTACH_UNAVAILABLE: 端口 ${profile.remotePort} 上没有运行中的 DSH 实例；当前为仅连接模式，不会安装、升级或拉起远端实例`)
+        emitReady(onEvent, target, attached)
+        return target
+      }
       const ready = await judgeReadiness(session, profile, config)
       if (ready !== undefined) {
         emitReady(onEvent, target, ready)
@@ -1149,31 +1157,39 @@ export async function restartRemoteInstance(
   )
 }
 
-async function judgeReadiness(session: RemoteSession, profile: MachineProfile, config: Config): Promise<string | undefined> {
-  const verdict = await probeReadiness(session, profile, config)
+export async function probeAttachedInstance(session: RemoteSession, profile: MachineProfile, config: Config): Promise<string | undefined> {
+  const verdict = await probeReadiness(session, profile, config, false)
   if (verdict === undefined)
     return undefined
-  // 端口上跑的是不是自己以为的那个档案：认得出且不是它就报错，不再静默复用别人的实例。
   await assertListenerProfile(session, profile.remotePort, safeProfileName(profile.profileName))
   return verdict
 }
 
-async function probeReadiness(session: RemoteSession, profile: MachineProfile, config: Config): Promise<string | undefined> {
+async function judgeReadiness(session: RemoteSession, profile: MachineProfile, config: Config): Promise<string | undefined> {
+  const verdict = await probeReadiness(session, profile, config)
+  if (verdict === undefined)
+    return undefined
+  await assertListenerProfile(session, profile.remotePort, safeProfileName(profile.profileName))
+  return verdict
+}
+
+async function probeReadiness(session: RemoteSession, profile: MachineProfile, config: Config, requireSupportedVersion = true): Promise<string | undefined> {
   const root = await session.exec(rootProbeCommand(profile.remotePort, config.healthCheckTimeoutMs))
   if (root.code !== 0)
     return undefined
   const release = releaseVersionFromBootHtml(root.stdout)
-  if (release !== undefined)
+  if (release !== undefined && requireSupportedVersion)
     assertSupportedDshVersion(release)
   const urls = clientUrlsFromBootHtml(profile.remotePort, root.stdout)
   if (urls === undefined) {
     const status = await session.exec(rootStatusProbeCommand(profile.remotePort, config.healthCheckTimeoutMs))
     if (status.code !== 0 || status.stdout.trim() !== '401')
       return undefined
-    await assertListenerDshVersion(session, profile.remotePort)
+    if (requireSupportedVersion)
+      await assertListenerDshVersion(session, profile.remotePort)
     return 'auth required (HTTP 401)'
   }
-  if (release === undefined)
+  if (release === undefined && requireSupportedVersion)
     await assertListenerDshVersion(session, profile.remotePort)
   const first = urls[0]
   if (first === undefined)

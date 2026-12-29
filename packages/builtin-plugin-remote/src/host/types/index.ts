@@ -20,6 +20,7 @@ export interface MachineProfile {
   remotePort: number
   profileName?: string
   startCommand?: string
+  attachOnly?: boolean
   color?: string
   tintBorder?: boolean
   transport?: MachineTransport
@@ -36,6 +37,7 @@ export interface MachineView {
   remotePort: number
   profileName?: string
   startCommand?: string
+  attachOnly?: boolean
   color?: string
   tintBorder?: boolean
 }
@@ -48,6 +50,7 @@ export interface MachineSaveRow {
   remotePort: number
   profileName?: string
   startCommand?: string
+  attachOnly?: boolean
   color?: string
   tintBorder?: boolean
 }

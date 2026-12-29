@@ -31,6 +31,7 @@ export function machineProfileOf(raw: unknown): MachineProfile | undefined {
     ...typeof value.passphrase === 'string' && value.passphrase !== '' ? { passphrase: value.passphrase } : {},
     ...typeof value.profileName === 'string' && value.profileName !== '' ? { profileName: value.profileName } : {},
     ...typeof value.startCommand === 'string' && value.startCommand !== '' ? { startCommand: value.startCommand } : {},
+    ...value.attachOnly === true ? { attachOnly: true } : {},
     ...typeof value.color === 'string' && value.color !== '' ? { color: value.color } : {},
     ...value.tintBorder === true ? { tintBorder: true } : {},
   }

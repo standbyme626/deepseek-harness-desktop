@@ -241,6 +241,8 @@ export const machine = defineService({
 
   async install(machineId: MachineId, options: { force?: boolean, ackProfileMismatch?: boolean } = {}, signal?: AbortSignal): Promise<RemoteInstallResult> {
     const profile = requireProfile(machineId)
+    if (profile.attachOnly === true)
+      throw new RemoteError('machine-install-failed', machineId, 'ATTACH_ONLY: 该机器为仅连接模式，不会安装或重装远端实例')
     requireCapabilities(machineId, profile, ['exec'])
     const target = ensureState(machineId)
     refuseWhileReconnecting(machineId, target)
@@ -273,6 +275,8 @@ export const machine = defineService({
    */
   async restart(machineId: MachineId): Promise<void> {
     const profile = requireProfile(machineId)
+    if (profile.attachOnly === true)
+      throw new RemoteError('machine-restart-failed', machineId, 'ATTACH_ONLY: 该机器为仅连接模式，不会重启远端实例')
     requireCapabilities(machineId, profile, ['exec'])
     const target = ensureState(machineId)
     refuseWhileReconnecting(machineId, target)
@@ -321,6 +325,8 @@ function buildProfile(machineId: MachineId, row: MachineSaveRow, secrets: Machin
   }
   if (row.startCommand !== undefined && row.startCommand !== '')
     next.startCommand = row.startCommand
+  if (row.attachOnly === true)
+    next.attachOnly = true
   if (row.profileName !== undefined && row.profileName !== '')
     next.profileName = row.profileName
   if (row.color !== undefined && row.color !== '')
@@ -469,31 +475,33 @@ async function performConnect(machineId: MachineId, profile: MachineProfile, sig
     if (generation !== target.generation)
       throw new AttemptCancelled()
   }
-  try {
-    await syncBundledPlugins(session, safeProfileName(profile.profileName), profile.remotePort, {
-      tree: machineRuntimeDeps().bundledPluginsTree,
-      onEvent,
-    })
-  }
-  catch (error) {
-    onEvent('install', `捆绑插件同步失败（降级原生 UI）: ${messageOf(error)}`)
-  }
-  try {
-    assertActive()
-    await session.exec(ensurePnpmCommand())
-    onEvent('install', '远端 pnpm 垫片就绪（dsh plugin 依赖它）')
-  }
-  catch (error) {
-    onEvent('install', `远端 pnpm 垫片写入失败: ${messageOf(error)}`)
-  }
-  try {
-    assertActive()
-    const added = await carryWorkspaceAllowlist(session, safeProfileName(profile.profileName), machine.localAllowlist())
-    if (added.length > 0)
-      onEvent('install', `远端构建放行白名单已补齐 ${added.length} 项（git 插件 prepare 门禁）`)
-  }
-  catch (error) {
-    onEvent('install', `构建放行白名单同步失败: ${messageOf(error)}`)
+  if (profile.attachOnly !== true) {
+    try {
+      await syncBundledPlugins(session, safeProfileName(profile.profileName), profile.remotePort, {
+        tree: machineRuntimeDeps().bundledPluginsTree,
+        onEvent,
+      })
+    }
+    catch (error) {
+      onEvent('install', `捆绑插件同步失败（降级原生 UI）: ${messageOf(error)}`)
+    }
+    try {
+      assertActive()
+      await session.exec(ensurePnpmCommand())
+      onEvent('install', '远端 pnpm 垫片就绪（dsh plugin 依赖它）')
+    }
+    catch (error) {
+      onEvent('install', `远端 pnpm 垫片写入失败: ${messageOf(error)}`)
+    }
+    try {
+      assertActive()
+      const added = await carryWorkspaceAllowlist(session, safeProfileName(profile.profileName), machine.localAllowlist())
+      if (added.length > 0)
+        onEvent('install', `远端构建放行白名单已补齐 ${added.length} 项（git 插件 prepare 门禁）`)
+    }
+    catch (error) {
+      onEvent('install', `构建放行白名单同步失败: ${messageOf(error)}`)
+    }
   }
   try {
     assertActive()
@@ -502,6 +510,7 @@ async function performConnect(machineId: MachineId, profile: MachineProfile, sig
       profile,
       {
         assertActive,
+        attachOnly: profile.attachOnly === true,
         onProgress: (progress) => {
           if (generation === target.generation) {
             target.progress = progress
@@ -1028,6 +1037,7 @@ function profileView(profile: MachineProfile): MachineView {
     remotePort: profile.remotePort,
     ...profile.profileName === undefined ? {} : { profileName: profile.profileName },
     ...profile.startCommand === undefined ? {} : { startCommand: profile.startCommand },
+    ...profile.attachOnly === true ? { attachOnly: true } : {},
     ...profile.color === undefined ? {} : { color: profile.color },
     ...profile.tintBorder === true ? { tintBorder: true } : {},
   }
