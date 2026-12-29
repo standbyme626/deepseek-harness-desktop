@@ -1,0 +1,21 @@
+name: Fork Build Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: source ref
+        required: true
+        default: feat/attach-only-existing-instance
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      source_ref: ${{ inputs.ref }}
+      version: ''
+    secrets: inherit
